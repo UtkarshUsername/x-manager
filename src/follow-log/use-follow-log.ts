@@ -12,7 +12,7 @@ export type SavedPost = {
 const followLog = requireOptionalNativeModule<{
   listPosts(): Promise<SavedPost[]>;
   removePost(id: string): Promise<void>;
-  addListener(event: 'onPostsChanged', listener: () => void): EventSubscription;
+  addListener(event: 'onPostShared', listener: () => void): EventSubscription;
 }>('XManagerFollowLog');
 
 export function useFollowLog() {
@@ -34,14 +34,14 @@ export function useFollowLog() {
   }, []);
 
   useEffect(() => {
-    const changed = followLog?.addListener('onPostsChanged', () => void refresh());
+    const shared = followLog?.addListener('onPostShared', () => void refresh());
     const appState = AppState.addEventListener('change', (next) => {
       if (next === 'active') void refresh();
     });
     void refresh();
     return () => {
       latest.current++;
-      changed?.remove();
+      shared?.remove();
       appState.remove();
     };
   }, [refresh]);

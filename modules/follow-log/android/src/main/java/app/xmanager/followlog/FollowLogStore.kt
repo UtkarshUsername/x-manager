@@ -35,15 +35,15 @@ internal object FollowLogStore {
   private val listeners = CopyOnWriteArraySet<() -> Unit>()
   private val main = Handler(Looper.getMainLooper())
 
-  fun addListener(listener: () -> Unit) {
+  fun addShareListener(listener: () -> Unit) {
     listeners.add(listener)
   }
 
-  fun removeListener(listener: () -> Unit) {
+  fun removeShareListener(listener: () -> Unit) {
     listeners.remove(listener)
   }
 
-  private fun notifyChanged() {
+  private fun notifyShared() {
     main.post { listeners.forEach { it() } }
   }
 
@@ -80,16 +80,15 @@ internal object FollowLogStore {
       statement.bindLong(4, post.savedAt)
       statement.executeInsert() != -1L
     }
-    if (inserted) notifyChanged()
+    if (inserted) notifyShared()
     return inserted
   }
 
   fun remove(context: Context, id: String) {
-    val removed = database(context).compileStatement(DELETE_POST).use { statement ->
+    database(context).compileStatement(DELETE_POST).use { statement ->
       statement.bindString(1, id)
-      statement.executeUpdateDelete() > 0
+      statement.executeUpdateDelete()
     }
-    if (removed) notifyChanged()
   }
 
   fun list(context: Context): List<SavedPost> = database(context).rawQuery(LIST_POSTS, null).use { rows ->

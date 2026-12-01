@@ -12,19 +12,22 @@ test('removes a deleted bookmark even when the list cannot reload', async () => 
   const deleted = { id: '9007199254740992', handle: 'Deleted', url: 'https://x.com/Deleted/status/9007199254740992', savedAt: 1000 };
   const kept = { id: '9007199254740993', handle: 'Kept', url: 'https://x.com/Kept/status/9007199254740993', savedAt: 2000 };
   let storedPosts = [kept, deleted];
-  let changed;
+  let shared;
+  let listReads = 0;
+  let listUnavailable = false;
   const native = {
-    addListener(_event, listener) {
-      changed = listener;
+    addListener(event, listener) {
+      assert.equal(event, 'onPostShared');
+      shared = listener;
       return { remove() {} };
     },
     async listPosts() {
-      if (storedPosts.length === 1) throw new Error('List unavailable');
+      listReads++;
+      if (listUnavailable) throw new Error('List unavailable');
       return storedPosts;
     },
     async removePost(id) {
       storedPosts = storedPosts.filter((post) => post.id !== id);
-      changed();
     },
   };
 
@@ -53,10 +56,22 @@ test('removes a deleted bookmark even when the list cannot reload', async () => 
     await Promise.resolve();
     assert.deepEqual(useFollowLog().posts, [kept, deleted]);
 
+    listUnavailable = true;
     await useFollowLog().removePost(deleted.id);
+
+    assert.equal(listReads, 2);
 
     assert.equal(useFollowLog().loadError, true);
     assert.deepEqual(useFollowLog().posts, [kept]);
+
+    listUnavailable = false;
+    storedPosts = [deleted, kept];
+    shared();
+    await Promise.resolve();
+
+    assert.equal(listReads, 3);
+    assert.equal(useFollowLog().loadError, false);
+    assert.deepEqual(useFollowLog().posts, [deleted, kept]);
   } finally {
     unmount();
   }

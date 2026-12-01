@@ -4,14 +4,16 @@ import android.content.Context
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
+private const val POST_SHARED_EVENT = "onPostShared"
+
 class FollowLogModule : Module() {
   private val context: Context
     get() = requireNotNull(appContext.reactContext).applicationContext
-  private val postsChanged: () -> Unit = { sendEvent("onPostsChanged") }
+  private val postShared: () -> Unit = { sendEvent(POST_SHARED_EVENT) }
 
   override fun definition() = ModuleDefinition {
     Name("XManagerFollowLog")
-    Events("onPostsChanged")
+    Events(POST_SHARED_EVENT)
 
     AsyncFunction("listPosts") {
       FollowLogStore.list(context).map { post ->
@@ -28,8 +30,8 @@ class FollowLogModule : Module() {
       FollowLogStore.remove(context, id)
     }
 
-    OnStartObserving("onPostsChanged") { FollowLogStore.addListener(postsChanged) }
-    OnStopObserving("onPostsChanged") { FollowLogStore.removeListener(postsChanged) }
-    OnDestroy { FollowLogStore.removeListener(postsChanged) }
+    OnStartObserving(POST_SHARED_EVENT) { FollowLogStore.addShareListener(postShared) }
+    OnStopObserving(POST_SHARED_EVENT) { FollowLogStore.removeShareListener(postShared) }
+    OnDestroy { FollowLogStore.removeShareListener(postShared) }
   }
 }
