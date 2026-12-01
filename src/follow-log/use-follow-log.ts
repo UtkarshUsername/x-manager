@@ -1,6 +1,7 @@
 import { requireOptionalNativeModule, type EventSubscription } from 'expo';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
+
 export type SavedPost = {
   id: string;
   handle: string;
@@ -53,6 +54,11 @@ export function useFollowLog() {
     removePost: async (id: string) => {
       if (!followLog) throw new Error('Saved posts are unavailable');
       await followLog.removePost(id);
+      setLoad((current) => ({
+        ...current,
+        posts: current.posts.filter((post) => post.id !== id),
+      }));
+      void refresh();
     },
     retryLoad: () => {
       setLoad((current) => ({ ...current, status: 'loading' }));
