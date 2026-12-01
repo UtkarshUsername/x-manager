@@ -26,20 +26,22 @@ import kotlin.math.roundToInt
 
 internal class TimerOverlay(
   private val context: Context,
-  private val settings: ScrollTimerSettings,
+  private val readOffset: () -> Point,
+  private val saveOffset: (Point) -> Unit,
   private val lock: () -> Unit,
   private val unlock: () -> Unit,
 ) {
   private data class Placement(val params: WindowManager.LayoutParams, val area: Rect)
 
+  private data class AttachedPanel(val view: View, val label: TextView, val bounds: Rect, val locked: Boolean)
+
   private val manager = context.getSystemService(WindowManager::class.java)!!
-  private var view: View? = null
-  private var text: TextView? = null
-  private var bounds: Rect? = null
-  private var blocking = false
+  private val chipMargin = dp(8)
+  private var attached: AttachedPanel? = null
 
   fun show(target: Rect, locked: Boolean, message: String): Boolean {
-    if (view == null || bounds != target || blocking != locked) {
+    val current = attached
+    if (current == null || current.bounds != target || current.locked != locked) {
       hide()
       val placement = placement(target, locked) ?: return false
       val label = TextView(context).apply {
@@ -60,26 +62,21 @@ internal class TimerOverlay(
       } catch (_: SecurityException) {
         return false
       }
-      view = panel
-      text = label
-      bounds = Rect(target)
-      blocking = locked
+      attached = AttachedPanel(panel, label, Rect(target), locked)
+    } else if (current.label.text != message) {
+      current.label.text = message
     }
-    text?.let { if (it.text != message) it.text = message }
     return true
   }
 
   fun hide() {
-    view?.let {
-      try {
-        manager.removeViewImmediate(it)
-      } catch (_: IllegalArgumentException) {
-        // Android may already have removed the window when the service disconnects.
-      }
+    val current = attached ?: return
+    attached = null
+    try {
+      manager.removeViewImmediate(current.view)
+    } catch (_: IllegalArgumentException) {
+      // Android may already have removed the window when the service disconnects.
     }
-    view = null
-    text = null
-    bounds = null
   }
 
   @Suppress("RtlHardcoded")
@@ -116,11 +113,10 @@ internal class TimerOverlay(
     }
 
     if (!locked) {
-      val margin = dp(8)
       if (area.width() < dp(150) || area.height() < dp(70)) return null
-      params.width = minOf(params.width, area.width() - 2 * margin)
-      params.x += margin
-      params.y += margin
+      params.width = minOf(params.width, area.width() - 2 * chipMargin)
+      params.x += chipMargin
+      params.y += chipMargin
     }
     return Placement(params, area)
   }
@@ -130,9 +126,9 @@ internal class TimerOverlay(
     val (params, area) = placement
     val originX = params.x
     val originY = params.y
-    val margins = 2 * dp(8)
+    val margins = 2 * chipMargin
     val maxX = (area.width() - params.width - margins).coerceAtLeast(0)
-    val preferred = settings.overlayOffset
+    val preferred = readOffset()
 
     fun move(offsetX: Int, offsetY: Int, height: Int) {
       val maxY = (area.height() - height - margins).coerceAtLeast(0)
@@ -141,7 +137,7 @@ internal class TimerOverlay(
       if (x == params.x && y == params.y) return
       params.x = x
       params.y = y
-      if (view === panel) {
+      if (attached?.view === panel) {
         try {
           manager.updateViewLayout(panel, params)
         } catch (_: IllegalArgumentException) {
@@ -164,7 +160,6 @@ internal class TimerOverlay(
     val start = Point()
     var tracking = false
     var dragging = false
-    // The Lock button handles its own taps. The surrounding chip handles drags.
     panel.setOnTouchListener { _, event ->
       when (event.actionMasked) {
         MotionEvent.ACTION_DOWN -> {
@@ -184,7 +179,7 @@ internal class TimerOverlay(
           }
         }
         MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> {
-          if (dragging) settings.overlayOffset = preferred
+          if (dragging) saveOffset(preferred)
           dragging = false
           tracking = false
         }
@@ -224,16 +219,14 @@ internal class TimerOverlay(
       gravity = Gravity.CENTER_HORIZONTAL
       visibility = View.GONE
     }
-    val start = action("Unlock") { pressed ->
-      pressed.visibility = View.GONE
-      question.visibility = View.VISIBLE
-      choices.visibility = View.VISIBLE
+    fun confirmUnlock(start: View, show: Boolean) {
+      start.visibility = if (show) View.GONE else View.VISIBLE
+      val visibility = if (show) View.VISIBLE else View.GONE
+      question.visibility = visibility
+      choices.visibility = visibility
     }
-    choices.addView(action("Keep locked") {
-      question.visibility = View.GONE
-      choices.visibility = View.GONE
-      start.visibility = View.VISIBLE
-    }, spaced())
+    val start = action("Unlock") { confirmUnlock(it, true) }
+    choices.addView(action("Keep locked") { confirmUnlock(start, false) }, spaced())
     choices.addView(action("Confirm unlock") { unlock() }, spaced())
     panel.addView(label)
     panel.addView(start, spaced())

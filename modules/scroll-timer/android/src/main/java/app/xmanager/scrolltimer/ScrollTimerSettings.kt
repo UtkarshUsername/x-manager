@@ -24,13 +24,15 @@ internal class ScrollTimerSettings(context: Context) {
       .putInt("overlay_offset_y", value.y)
       .apply()
 
-  fun lastSessionMs(foreground: Boolean) =
-    prefs.getLong(if (foreground) "last_session_foreground_ms" else "last_session_scroll_ms", 0)
+  fun lastSession() = SessionTotals(
+    prefs.getLong("last_session_scroll_ms", 0),
+    prefs.getLong("last_session_foreground_ms", 0),
+  )
 
-  fun storeSession(clock: ScrollClock) {
+  fun storeSession(totals: SessionTotals) {
     prefs.edit()
-      .putLong("last_session_scroll_ms", clock.scrollMs)
-      .putLong("last_session_foreground_ms", clock.foregroundMs)
+      .putLong("last_session_scroll_ms", totals.scrollMs)
+      .putLong("last_session_foreground_ms", totals.foregroundMs)
       .apply()
   }
 }

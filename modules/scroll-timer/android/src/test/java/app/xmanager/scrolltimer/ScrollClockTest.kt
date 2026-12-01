@@ -7,42 +7,42 @@ class ScrollClockTest {
   @Test
   fun readingStopsScrollTimeWithinTheSession() {
     val session = ScrollClock()
-    session.update(2_000, eligible = true, scrolled = true)
-    session.update(2_700, eligible = true, scrolled = true)
-    session.update(7_000, eligible = true)
+    session.setEligible(2_000, true)
+    session.recordScroll(2_000)
+    session.recordScroll(2_700)
 
-    assertEquals(1_900L, session.totalMs(foreground = false))
-    assertEquals(5_000L, session.totalMs(foreground = true))
+    assertEquals(SessionTotals(1_900, 5_000), session.totalsAt(7_000))
     assertEquals(0L, session.scrollingFor(7_000))
   }
 
   @Test
   fun transientPauseKeepsTimeAndStopsCountingUntilXReturns() {
     val session = ScrollClock()
-    session.update(2_000, eligible = true, scrolled = true)
-    session.update(2_800, eligible = false)
-    session.update(8_000, eligible = true)
+    session.setEligible(2_000, true)
+    session.recordScroll(2_000)
+    session.setEligible(2_800, false)
+    session.setEligible(8_000, true)
 
-    assertEquals(800L, session.totalMs(foreground = false))
-    assertEquals(800L, session.totalMs(foreground = true))
+    assertEquals(SessionTotals(800, 800), session.totalsAt(8_000))
     assertEquals(0L, session.scrollingFor(8_000))
 
-    session.update(8_500, eligible = true, scrolled = true)
-    session.update(9_000, eligible = false)
-    assertEquals(1_300L, session.totalMs(foreground = false))
-    assertEquals(1_800L, session.totalMs(foreground = true))
+    session.recordScroll(8_500)
+    session.setEligible(9_000, false)
+    assertEquals(SessionTotals(1_300, 1_800), session.totalsAt(12_000))
   }
 
   @Test
-  fun eachNewSessionStartsAtZero() {
-    val previous = ScrollClock()
-    previous.update(2_000, eligible = true, scrolled = true)
-    previous.update(3_000, eligible = false)
+  fun readingBothTotalsDuringASessionDoesNotInterruptScrolling() {
+    val session = ScrollClock()
+    session.setEligible(2_000, true)
+    session.recordScroll(2_100)
+    assertEquals(SessionTotals(400, 500), session.totalsAt(2_500))
+    assertEquals(800L, session.scrollingFor(2_500))
 
-    val next = ScrollClock()
-    next.update(10_000, eligible = true)
-    assertEquals(1_000L, previous.totalMs(foreground = false))
-    assertEquals(0L, next.totalMs(foreground = false))
-    assertEquals(0L, next.totalMs(foreground = true))
+    session.recordScroll(4_000)
+    assertEquals(SessionTotals(1_500, 2_300), session.totalsAt(4_300))
+    session.setEligible(4_400, false)
+
+    assertEquals(SessionTotals(1_600, 2_400), session.totalsAt(9_000))
   }
 }

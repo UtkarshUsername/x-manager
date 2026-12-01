@@ -3,7 +3,7 @@ import { StatusBar, StyleSheet } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { color } from './src/colors';
 import { FollowLogScreen } from './src/follow-log/FollowLogScreen';
-import { ScrollTimerScreen } from './src/ScrollTimerScreen';
+import { ScrollTimerScreen } from './src/scroll-timer/ScrollTimerScreen';
 
 export default function App() {
   const [showTimer, setShowTimer] = useState(false);
