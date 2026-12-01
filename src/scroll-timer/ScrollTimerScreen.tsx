@@ -1,9 +1,6 @@
-import { requireOptionalNativeModule } from 'expo';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import {
-  AppState,
   BackHandler,
-  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,24 +8,8 @@ import {
   Text,
   View,
 } from 'react-native';
-import { color } from './colors';
-
-type TimerState = {
-  enabled: boolean;
-  granted: boolean;
-  running: boolean;
-  locked: boolean;
-  foregroundMode: boolean;
-  totalSeconds: number;
-  sawScrollEvents: boolean;
-  overlayFailed: boolean;
-};
-
-const timer = requireOptionalNativeModule<{
-  getState(): Promise<TimerState>;
-  setEnabled(enabled: boolean): Promise<TimerState>;
-  setForegroundMode(foreground: boolean): Promise<TimerState>;
-}>('XManagerScrollTimer');
+import { color } from '../colors';
+import { useScrollTimer, type TimerState } from './use-scroll-timer';
 
 const measureOptions = [
   { foreground: false, title: 'Scroll activity', detail: 'Counts when X reports scrolling and pauses after a short idle period.' },
@@ -43,17 +24,10 @@ function serviceStatus(state: TimerState) {
   return state.locked ? 'X is locked' : 'Ready';
 }
 
-function formatTime(seconds: number) {
-  const hours = Math.floor(seconds / 3_600);
-  const minutes = Math.floor(seconds / 60) % 60;
-  const remainder = String(seconds % 60).padStart(2, '0');
-  return hours === 0 ? `${minutes}:${remainder}` : `${hours}:${String(minutes).padStart(2, '0')}:${remainder}`;
-}
-
 export function ScrollTimerScreen({ onBack }: { onBack: () => void }) {
-  const [state, setState] = useState<TimerState>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const {
+    available, state, busy, error, openAccessibility, setEnabled, setForegroundMode,
+  } = useScrollTimer();
 
   useEffect(() => {
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -62,55 +36,6 @@ export function ScrollTimerScreen({ onBack }: { onBack: () => void }) {
     });
     return () => back.remove();
   }, [onBack]);
-
-  useEffect(() => {
-    if (!timer) return;
-    const native = timer;
-    let mounted = true;
-
-    async function refresh() {
-      try {
-        const snapshot = await native.getState();
-        if (mounted) setState(snapshot);
-      } catch {
-        if (mounted) setError('Could not read the scroll timer settings.');
-      }
-    }
-
-    void refresh();
-    const subscription = AppState.addEventListener('change', (next) => {
-      if (next === 'active') void refresh();
-    });
-    const poll = setInterval(() => {
-      if (AppState.currentState === 'active') void refresh();
-    }, 2_000);
-    return () => {
-      mounted = false;
-      clearInterval(poll);
-      subscription.remove();
-    };
-  }, []);
-
-  async function update(change: () => Promise<TimerState>) {
-    setBusy(true);
-    setError('');
-    try {
-      setState(await change());
-    } catch {
-      setError('Could not update the scroll timer settings.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function openAccessibility() {
-    setError('');
-    try {
-      await Linking.sendIntent('android.settings.ACCESSIBILITY_SETTINGS');
-    } catch {
-      setError('Open Android Settings and look for Accessibility.');
-    }
-  }
 
   return (
     <ScrollView contentContainerStyle={styles.screen}>
@@ -121,9 +46,11 @@ export function ScrollTimerScreen({ onBack }: { onBack: () => void }) {
       <Text style={styles.detail}>
         See when you’re scrolling in X. Lock X when you want a break, then confirm when you’re ready to unlock.
       </Text>
-      {error !== '' && <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text>}
-      {!timer && <Text style={styles.detail}>The timer is available in the X Manager Android APK.</Text>}
-      {timer && state && (
+      {error !== '' && (
+        <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text>
+      )}
+      {!available && <Text style={styles.detail}>The timer is available in the X Manager Android APK.</Text>}
+      {state && (
         <>
           <View style={styles.card}>
             <View style={styles.row}>
@@ -134,7 +61,7 @@ export function ScrollTimerScreen({ onBack }: { onBack: () => void }) {
               <Switch
                 accessibilityLabel="Show timer in X"
                 disabled={busy}
-                onValueChange={(enabled) => void update(() => timer.setEnabled(enabled))}
+                onValueChange={(enabled) => void setEnabled(enabled)}
                 thumbColor={state.enabled ? color.green : color.card}
                 trackColor={{ false: color.line, true: color.greenWash }}
                 value={state.enabled}
@@ -162,7 +89,7 @@ export function ScrollTimerScreen({ onBack }: { onBack: () => void }) {
                 accessibilityRole="radio"
                 accessibilityState={{ checked: state.foregroundMode === foreground, disabled: busy }}
                 disabled={busy || state.foregroundMode === foreground}
-                onPress={() => void update(() => timer.setForegroundMode(foreground))}
+                onPress={() => void setForegroundMode(foreground)}
                 style={[styles.option, state.foregroundMode === foreground && styles.selected]}
               >
                 <Text style={styles.label}>{title}</Text>
@@ -172,7 +99,7 @@ export function ScrollTimerScreen({ onBack }: { onBack: () => void }) {
           </View>
           <View style={styles.session}>
             <Text style={styles.label}>Latest X session</Text>
-            <Text style={styles.value}>{formatTime(state.totalSeconds)}</Text>
+            <Text style={styles.value}>{state.elapsed}</Text>
             <Text style={styles.detail}>The timer starts at zero when you return to X after switching apps or turning off the screen.</Text>
           </View>
           {state.running && !state.foregroundMode && !state.sawScrollEvents && (

@@ -5,13 +5,14 @@ import org.junit.Test
 
 class SharedPostTest {
   private val id = "9007199254740993"
-  private val post = ShareResult.Post(id, "Some_Account")
+  private val url = "https://x.com/Some_Account/status/$id"
+  private val post = SharedPost(id, "Some_Account")
 
   @Test
   fun findsPostInTextAndRemovesTracking() {
     val result = parseShare("Interesting post (https://x.com/Some_Account/status/$id?s=20&t=token).")
     assertEquals(post, result)
-    assertEquals("https://x.com/Some_Account/status/$id", post.url)
+    assertEquals(url, (result as SharedPost).url)
   }
 
   @Test
@@ -21,7 +22,7 @@ class SharedPostTest {
 
   @Test
   fun acceptsRepeatedCopiesOfTheSameLink() {
-    assertEquals(post, parseShare("${post.url}\nhttps://twitter.com/some_account/status/$id"))
+    assertEquals(post, parseShare("$url\nhttps://twitter.com/some_account/status/$id"))
   }
 
   @Test
@@ -33,8 +34,8 @@ class SharedPostTest {
 
   @Test
   fun rejectsConflictingPostIdsAndHandles() {
-    for (url in listOf("https://x.com/i/status/42", "https://x.com/Different/status/$id")) {
-      assertEquals(ShareResult.Rejected.AMBIGUOUS, parseShare("${post.url}\n$url"))
+    for (conflictingUrl in listOf("https://x.com/i/status/42", "https://x.com/Different/status/$id")) {
+      assertEquals(ShareResult.Rejected.AMBIGUOUS, parseShare("$url\n$conflictingUrl"))
     }
   }
 
@@ -44,7 +45,7 @@ class SharedPostTest {
       "https://x.com/Some_Account",
       "https://x.com/Some_Account/status/abc",
       "https://x.com.example.org/Some_Account/status/$id",
-      "https://example.org/?url=${post.url}",
+      "https://example.org/?url=$url",
       "https://t.co/shortlink",
       "Plain text with no link",
       "",

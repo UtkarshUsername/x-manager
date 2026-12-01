@@ -34,7 +34,7 @@ class ScrollTimerModule : Module() {
   private fun state(): Map<String, Any> {
     val service = ScrollTimerService.running
     val foreground = settings.foregroundMode
-    val total = service?.sessionMs(SystemClock.uptimeMillis(), foreground) ?: settings.lastSessionMs(foreground)
+    val totals = service?.sessionTotals(SystemClock.uptimeMillis()) ?: settings.lastSession()
     val component = ComponentName(context, ScrollTimerService::class.java)
     val services = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
     val granted = services?.split(':')?.any { ComponentName.unflattenFromString(it) == component } == true
@@ -45,7 +45,7 @@ class ScrollTimerModule : Module() {
       "running" to (service != null),
       "locked" to settings.locked,
       "foregroundMode" to foreground,
-      "totalSeconds" to (total / 1_000).toDouble(),
+      "elapsed" to formatTime(totals.forMode(foreground)),
       "sawScrollEvents" to (service?.sawScrollEvents == true),
       "overlayFailed" to (service?.overlayFailed == true),
     )

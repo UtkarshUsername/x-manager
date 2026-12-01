@@ -11,24 +11,20 @@ import android.widget.Toast
 import app.xmanager.followlog.sharing.R
 import java.util.concurrent.Executors
 
-private const val SAVED_AT = "savedAt"
-
 class SharePostActivity : Activity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     val savedAt = System.currentTimeMillis()
-    val text = runCatching {
+    val text = try {
       intent.takeIf { it.action == Intent.ACTION_SEND && it.type == "text/plain" }
         ?.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
-    }.getOrNull()
+    } catch (_: RuntimeException) {
+      null
+    }
 
     // Theme.NoDisplay requires finishing before Android resumes the activity.
     try {
-      sendBroadcast(Intent(this, SaveSharedPostReceiver::class.java).apply {
-        addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
-        putExtra(Intent.EXTRA_TEXT, text)
-        putExtra(SAVED_AT, savedAt)
-      })
+      SaveSharedPostReceiver.enqueue(this, text, savedAt)
     } finally {
       finish()
     }
@@ -37,8 +33,17 @@ class SharePostActivity : Activity() {
 
 class SaveSharedPostReceiver : BroadcastReceiver() {
   companion object {
+    private const val SAVED_AT = "savedAt"
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
+
+    internal fun enqueue(context: Context, text: String?, savedAt: Long) {
+      context.sendBroadcast(Intent(context, SaveSharedPostReceiver::class.java).apply {
+        addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+        putExtra(Intent.EXTRA_TEXT, text)
+        putExtra(SAVED_AT, savedAt)
+      })
+    }
   }
 
   override fun onReceive(context: Context, intent: Intent) {
@@ -49,8 +54,9 @@ class SaveSharedPostReceiver : BroadcastReceiver() {
     worker.execute {
       val message = try {
         when (val result = parseShare(text)) {
-          is ShareResult.Post -> {
-            if (FollowLogStore.save(app, result, savedAt)) R.string.x_manager_post_saved
+          is SharedPost -> {
+            val post = SavedPost(result.id, result.handle, result.url, savedAt)
+            if (FollowLogStore.save(app, post)) R.string.x_manager_post_saved
             else R.string.x_manager_post_duplicate
           }
           ShareResult.Rejected.MISSING_HANDLE -> R.string.x_manager_post_missing_handle
@@ -64,7 +70,6 @@ class SaveSharedPostReceiver : BroadcastReceiver() {
       main.post {
         try {
           Toast.makeText(app, message, Toast.LENGTH_SHORT).show()
-          if (message == R.string.x_manager_post_saved) FollowLogStore.listeners.forEach { it() }
         } finally {
           pending.finish()
         }

@@ -4,33 +4,42 @@ import java.util.Locale
 
 private const val SCROLL_IDLE_MS = 1_200L
 
-internal class ScrollClock {
-  var scrollMs = 0L
-    private set
-  var foregroundMs = 0L
-    private set
+internal data class SessionTotals(val scrollMs: Long, val foregroundMs: Long) {
+  fun forMode(foreground: Boolean) = if (foreground) foregroundMs else scrollMs
+}
 
-  private var lastUpdate = 0L
-  private var eligible = false
+internal class ScrollClock {
+  private var totals = SessionTotals(0, 0)
+  private var eligibleSince: Long? = null
   private var scrollUntil = 0L
 
-  fun update(now: Long, eligible: Boolean, scrolled: Boolean = false) {
-    if (this.eligible) {
-      foregroundMs += now - lastUpdate
-      scrollMs += (minOf(now, scrollUntil) - lastUpdate).coerceAtLeast(0)
-    }
-    lastUpdate = now
-    this.eligible = eligible
-    if (!eligible) scrollUntil = 0
-    if (eligible && scrolled) scrollUntil = now + SCROLL_IDLE_MS
+  fun setEligible(now: Long, eligible: Boolean) {
+    if (eligible == (eligibleSince != null)) return
+    totals = totalsAt(now)
+    eligibleSince = if (eligible) now else null
+    scrollUntil = 0
   }
 
-  fun totalMs(foreground: Boolean) = if (foreground) foregroundMs else scrollMs
+  fun recordScroll(now: Long) {
+    if (eligibleSince == null) return
+    totals = totalsAt(now)
+    eligibleSince = now
+    scrollUntil = now + SCROLL_IDLE_MS
+  }
+
+  fun totalsAt(now: Long): SessionTotals {
+    val since = eligibleSince ?: return totals
+    return SessionTotals(
+      scrollMs = totals.scrollMs + (minOf(now, scrollUntil) - since).coerceAtLeast(0),
+      foregroundMs = totals.foregroundMs + now - since,
+    )
+  }
 
   fun scrollingFor(now: Long) = (scrollUntil - now).coerceAtLeast(0)
 }
 
-internal fun formatTime(seconds: Long): String {
+internal fun formatTime(milliseconds: Long): String {
+  val seconds = milliseconds / 1_000
   val hours = seconds / 3_600
   val minutes = seconds / 60 % 60
   val remainder = seconds % 60
