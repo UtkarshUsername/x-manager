@@ -3,6 +3,8 @@ package app.xmanager.followlog
 import android.content.Context
 import android.database.DatabaseErrorHandler
 import android.database.sqlite.SQLiteDatabase
+import android.os.Handler
+import android.os.Looper
 import java.io.File
 import java.util.concurrent.CopyOnWriteArraySet
 
@@ -27,8 +29,24 @@ private const val DELETE_POST = """
   DELETE FROM posts WHERE id = ?
 """
 
+internal data class SavedPost(val id: String, val handle: String, val url: String, val savedAt: Long)
+
 internal object FollowLogStore {
-  val listeners = CopyOnWriteArraySet<() -> Unit>()
+  private val listeners = CopyOnWriteArraySet<() -> Unit>()
+  private val main = Handler(Looper.getMainLooper())
+
+  fun addListener(listener: () -> Unit) {
+    listeners.add(listener)
+  }
+
+  fun removeListener(listener: () -> Unit) {
+    listeners.remove(listener)
+  }
+
+  private fun notifyChanged() {
+    main.post { listeners.forEach { it() } }
+  }
+
   private var connection: SQLiteDatabase? = null
 
   @Synchronized
@@ -54,31 +72,30 @@ internal object FollowLogStore {
     return opened
   }
 
-  fun save(context: Context, post: ShareResult.Post, savedAt: Long): Boolean =
-    database(context).compileStatement(INSERT_POST).use { statement ->
+  fun save(context: Context, post: SavedPost): Boolean {
+    val inserted = database(context).compileStatement(INSERT_POST).use { statement ->
       statement.bindString(1, post.id)
       statement.bindString(2, post.handle)
       statement.bindString(3, post.url)
-      statement.bindLong(4, savedAt)
+      statement.bindLong(4, post.savedAt)
       statement.executeInsert() != -1L
     }
-
-  fun remove(context: Context, id: String) {
-    database(context).compileStatement(DELETE_POST).use { statement ->
-      statement.bindString(1, id)
-      statement.executeUpdateDelete()
-    }
+    if (inserted) notifyChanged()
+    return inserted
   }
 
-  fun list(context: Context): List<Map<String, Any>> = database(context).rawQuery(LIST_POSTS, null).use { rows ->
+  fun remove(context: Context, id: String) {
+    val removed = database(context).compileStatement(DELETE_POST).use { statement ->
+      statement.bindString(1, id)
+      statement.executeUpdateDelete() > 0
+    }
+    if (removed) notifyChanged()
+  }
+
+  fun list(context: Context): List<SavedPost> = database(context).rawQuery(LIST_POSTS, null).use { rows ->
     buildList {
       while (rows.moveToNext()) {
-        add(mapOf(
-          "id" to rows.getString(0),
-          "handle" to rows.getString(1),
-          "url" to rows.getString(2),
-          "savedAt" to rows.getLong(3).toDouble(),
-        ))
+        add(SavedPost(rows.getString(0), rows.getString(1), rows.getString(2), rows.getLong(3)))
       }
     }
   }

@@ -15,9 +15,10 @@ const followLog = requireOptionalNativeModule<{
 }>('XManagerFollowLog');
 
 export function useFollowLog() {
-  const [posts, setPosts] = useState<SavedPost[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
+  const [load, setLoad] = useState<{ posts: SavedPost[]; status: 'loading' | 'ready' | 'error' }>({
+    posts: [],
+    status: 'loading',
+  });
   const latest = useRef(0);
 
   const refresh = useCallback(async () => {
@@ -25,12 +26,9 @@ export function useFollowLog() {
     try {
       const saved = (await followLog?.listPosts()) ?? [];
       if (request !== latest.current) return;
-      setPosts(saved);
-      setLoadError(false);
+      setLoad({ posts: saved, status: 'ready' });
     } catch {
-      if (request === latest.current) setLoadError(true);
-    } finally {
-      if (request === latest.current) setLoading(false);
+      if (request === latest.current) setLoad((current) => ({ ...current, status: 'error' }));
     }
   }, []);
 
@@ -48,18 +46,16 @@ export function useFollowLog() {
   }, [refresh]);
 
   return {
-    posts,
-    loading,
-    loadError,
+    posts: load.posts,
+    loading: load.status === 'loading',
+    loadError: load.status === 'error',
     available: followLog !== null,
     removePost: async (id: string) => {
       if (!followLog) throw new Error('Saved posts are unavailable');
       await followLog.removePost(id);
-      setPosts((current) => current.filter((post) => post.id !== id));
-      void refresh();
     },
     retryLoad: () => {
-      setLoading(true);
+      setLoad((current) => ({ ...current, status: 'loading' }));
       void refresh();
     },
   };
