@@ -34,8 +34,8 @@ class SharedPostTest {
 
   @Test
   fun rejectsConflictingPostIdsAndHandles() {
-    for (url in listOf("https://x.com/i/status/42", "https://x.com/Different/status/$id")) {
-      assertEquals(ShareResult.Rejected.AMBIGUOUS, parseShare("$url\n$url"))
+    for (conflictingUrl in listOf("https://x.com/i/status/42", "https://x.com/Different/status/$id")) {
+      assertEquals(ShareResult.Rejected.AMBIGUOUS, parseShare("$url\n$conflictingUrl"))
     }
   }
 

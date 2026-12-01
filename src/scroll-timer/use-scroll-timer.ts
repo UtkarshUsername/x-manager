@@ -1,6 +1,6 @@
 import { requireOptionalNativeModule } from 'expo';
 import { useEffect, useRef, useState } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Linking } from 'react-native';
 
 export type TimerState = {
   enabled: boolean;
@@ -22,7 +22,8 @@ const timer = requireOptionalNativeModule<{
 export function useScrollTimer() {
   const [state, setState] = useState<TimerState>();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [readFailed, setReadFailed] = useState(false);
+  const [actionError, setActionError] = useState('');
   const writing = useRef(false);
   const revision = useRef(0);
 
@@ -35,9 +36,11 @@ export function useScrollTimer() {
       const request = ++revision.current;
       try {
         const snapshot = await native.getState();
-        if (request === revision.current) setState(snapshot);
+        if (request !== revision.current) return;
+        setState(snapshot);
+        setReadFailed(false);
       } catch {
-        if (request === revision.current) setError('Could not read the scroll timer settings.');
+        if (request === revision.current) setReadFailed(true);
       }
     }
 
@@ -61,12 +64,14 @@ export function useScrollTimer() {
     writing.current = true;
     const request = ++revision.current;
     setBusy(true);
-    setError('');
+    setActionError('');
     try {
       const snapshot = await change();
-      if (request === revision.current) setState(snapshot);
+      if (request !== revision.current) return;
+      setState(snapshot);
+      setReadFailed(false);
     } catch {
-      if (request === revision.current) setError('Could not update the scroll timer settings.');
+      if (request === revision.current) setActionError('Could not update the scroll timer settings.');
     } finally {
       writing.current = false;
       if (request === revision.current) setBusy(false);
@@ -77,7 +82,15 @@ export function useScrollTimer() {
     available: timer !== null,
     state,
     busy,
-    error,
+    error: actionError || (readFailed ? 'Could not read the scroll timer settings.' : ''),
+    openAccessibility: async () => {
+      setActionError('');
+      try {
+        await Linking.sendIntent('android.settings.ACCESSIBILITY_SETTINGS');
+      } catch {
+        setActionError('Open Android Settings and look for Accessibility.');
+      }
+    },
     setEnabled: async (enabled: boolean) => {
       if (timer) await update(() => timer.setEnabled(enabled));
     },

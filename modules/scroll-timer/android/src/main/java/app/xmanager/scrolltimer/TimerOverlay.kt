@@ -36,7 +36,7 @@ internal class TimerOverlay(
   private data class AttachedPanel(val view: View, val label: TextView, val bounds: Rect, val locked: Boolean)
 
   private val manager = context.getSystemService(WindowManager::class.java)!!
-  private val chipMargin = dp(8)
+  private val chipMargin get() = dp(8)
   private var attached: AttachedPanel? = null
 
   fun show(target: Rect, locked: Boolean, message: String): Boolean {

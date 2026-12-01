@@ -177,7 +177,7 @@ class ScrollTimerService : AccessibilityService() {
     val message = if (locked) {
       "X is locked"
     } else {
-      val elapsed = formatTime(clock.totalsAt(now).forMode(foreground) / SECOND_MS)
+      val elapsed = formatTime(clock.totalsAt(now).forMode(foreground))
       when {
         foreground -> "Time in X\n$elapsed"
         scrollingFor > 0 -> "Scrolling\n$elapsed"

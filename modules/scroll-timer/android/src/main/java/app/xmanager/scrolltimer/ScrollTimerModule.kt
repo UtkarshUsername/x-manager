@@ -45,7 +45,7 @@ class ScrollTimerModule : Module() {
       "running" to (service != null),
       "locked" to settings.locked,
       "foregroundMode" to foreground,
-      "elapsed" to formatTime(totals.forMode(foreground) / 1_000),
+      "elapsed" to formatTime(totals.forMode(foreground)),
       "sawScrollEvents" to (service?.sawScrollEvents == true),
       "overlayFailed" to (service?.overlayFailed == true),
     )

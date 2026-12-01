@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import {
   BackHandler,
-  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -26,8 +25,9 @@ function serviceStatus(state: TimerState) {
 }
 
 export function ScrollTimerScreen({ onBack }: { onBack: () => void }) {
-  const { available, state, busy, error, setEnabled, setForegroundMode } = useScrollTimer();
-  const [settingsError, setSettingsError] = useState('');
+  const {
+    available, state, busy, error, openAccessibility, setEnabled, setForegroundMode,
+  } = useScrollTimer();
 
   useEffect(() => {
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -36,15 +36,6 @@ export function ScrollTimerScreen({ onBack }: { onBack: () => void }) {
     });
     return () => back.remove();
   }, [onBack]);
-
-  async function openAccessibility() {
-    setSettingsError('');
-    try {
-      await Linking.sendIntent('android.settings.ACCESSIBILITY_SETTINGS');
-    } catch {
-      setSettingsError('Open Android Settings and look for Accessibility.');
-    }
-  }
 
   return (
     <ScrollView contentContainerStyle={styles.screen}>
@@ -55,8 +46,8 @@ export function ScrollTimerScreen({ onBack }: { onBack: () => void }) {
       <Text style={styles.detail}>
         See when you’re scrolling in X. Lock X when you want a break, then confirm when you’re ready to unlock.
       </Text>
-      {(settingsError || error) !== '' && (
-        <Text accessibilityLiveRegion="polite" style={styles.error}>{settingsError || error}</Text>
+      {error !== '' && (
+        <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text>
       )}
       {!available && <Text style={styles.detail}>The timer is available in the X Manager Android APK.</Text>}
       {state && (
@@ -70,10 +61,7 @@ export function ScrollTimerScreen({ onBack }: { onBack: () => void }) {
               <Switch
                 accessibilityLabel="Show timer in X"
                 disabled={busy}
-                onValueChange={(enabled) => {
-                  setSettingsError('');
-                  void setEnabled(enabled);
-                }}
+                onValueChange={(enabled) => void setEnabled(enabled)}
                 thumbColor={state.enabled ? color.green : color.card}
                 trackColor={{ false: color.line, true: color.greenWash }}
                 value={state.enabled}
@@ -101,10 +89,7 @@ export function ScrollTimerScreen({ onBack }: { onBack: () => void }) {
                 accessibilityRole="radio"
                 accessibilityState={{ checked: state.foregroundMode === foreground, disabled: busy }}
                 disabled={busy || state.foregroundMode === foreground}
-                onPress={() => {
-                  setSettingsError('');
-                  void setForegroundMode(foreground);
-                }}
+                onPress={() => void setForegroundMode(foreground)}
                 style={[styles.option, state.foregroundMode === foreground && styles.selected]}
               >
                 <Text style={styles.label}>{title}</Text>

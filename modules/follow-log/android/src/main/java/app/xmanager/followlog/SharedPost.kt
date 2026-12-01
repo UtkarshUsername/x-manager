@@ -23,7 +23,7 @@ internal fun parseShare(text: String): ShareResult {
     val id = match.groupValues[2]
     if (statusId != null && statusId != id) return ShareResult.Rejected.AMBIGUOUS
     statusId = id
-    val handle = match.groups[1]?.value?.takeUnless { it.equals("i", ignoreCase = true) } ?: continue
+    val handle = match.groups[1]?.value ?: continue
 
     if (post == null) {
       post = SharedPost(id, handle)

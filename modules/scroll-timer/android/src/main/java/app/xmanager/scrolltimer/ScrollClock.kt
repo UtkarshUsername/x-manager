@@ -38,7 +38,8 @@ internal class ScrollClock {
   fun scrollingFor(now: Long) = (scrollUntil - now).coerceAtLeast(0)
 }
 
-internal fun formatTime(seconds: Long): String {
+internal fun formatTime(milliseconds: Long): String {
+  val seconds = milliseconds / 1_000
   val hours = seconds / 3_600
   val minutes = seconds / 60 % 60
   val remainder = seconds % 60
