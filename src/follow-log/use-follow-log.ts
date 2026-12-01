@@ -1,6 +1,18 @@
+import { requireOptionalNativeModule, type EventSubscription } from 'expo';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import { followLog, type SavedPost } from './posts-db';
+export type SavedPost = {
+  id: string;
+  handle: string;
+  url: string;
+  savedAt: number;
+};
+
+const followLog = requireOptionalNativeModule<{
+  listPosts(): Promise<SavedPost[]>;
+  removePost(id: string): Promise<void>;
+  addListener(event: 'onPostsChanged', listener: () => void): EventSubscription;
+}>('XManagerFollowLog');
 
 export function useFollowLog() {
   const [posts, setPosts] = useState<SavedPost[]>([]);
